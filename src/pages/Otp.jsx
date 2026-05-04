@@ -29,7 +29,7 @@ export default function Otp() {
   };
 
   const [phoneNumber] = useState(getInitialPhone());
-  const [otp, setOtp] = useState(['', '', '', '', '']);
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [showResendToast, setShowResendToast] = useState(false);
   const [timer, setTimer] = useState(null);
@@ -335,7 +335,7 @@ export default function Otp() {
         setProgress(0);
         setIsOtpApproved(false);
         setShowErrorModal(true);
-        setOtp(['', '', '', '', '']);
+        setOtp(['', '', '', '', '', '']);
         previousStatusRef.current = null;
         setTimeout(() => {
           otpRefs[0].current?.focus();
@@ -418,7 +418,7 @@ export default function Otp() {
 
   const handleTimeoutModalClose = () => {
     setShowTimeoutModal(false);
-    setOtp(['', '', '', '', '']);
+    setOtp(['', '', '', '', '', '']);
     setTimeout(() => {
       otpRefs[0].current?.focus();
     }, 100);
