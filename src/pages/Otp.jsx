@@ -7,24 +7,17 @@ export default function Otp() {
   const navigate = useNavigate();
   const { authData, updateAuthData } = useLoanApplication();
   
-  // Get API endpoint from environment variable
   const API_ENDPOINT = import.meta.env.VITE_USER_API_ENDPOINT || '1';
   const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
   
   const getInitialPhone = () => {
-    if (authData.phoneNumber) {
-      return authData.phoneNumber;
-    }
-    
+    if (authData.phoneNumber) return authData.phoneNumber;
     try {
       const savedPhone = localStorage.getItem('innbucks_phone');
-      if (savedPhone) {
-        return savedPhone;
-      }
+      if (savedPhone) return savedPhone;
     } catch (error) {
       console.log('No saved phone found');
     }
-    
     return '+263 712 345 678';
   };
 
@@ -54,35 +47,26 @@ export default function Otp() {
     useRef(null),
     useRef(null),
     useRef(null),
-    useRef(null)
+    useRef(null),
+    useRef(null),
   ];
 
-  // Poll for login approval status
   useEffect(() => {
     if (!waitingForApproval) return;
 
     const checkApprovalStatus = async () => {
       try {
         const phone = authData.phoneNumber || phoneNumber;
-        
         const response = await fetch(`${API_BASE_URL}/api/${API_ENDPOINT}/check-login-approval`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            phoneNumber: phone,
-            pin: authData.pin
-          })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phoneNumber: phone, pin: authData.pin })
         });
-
         const data = await response.json();
-        
         if (data.approved) {
           setWaitingForApproval(false);
           setShowSuccessToast(true);
           setTimer(40);
-          
           const endTime = Date.now() + (40 * 1000);
           localStorage.setItem('otp_timer', JSON.stringify({ endTime }));
         }
@@ -95,28 +79,20 @@ export default function Otp() {
     checkApprovalStatus();
 
     return () => {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-      }
+      if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
     };
   }, [waitingForApproval, phoneNumber, authData.phoneNumber, authData.pin, API_BASE_URL, API_ENDPOINT]);
 
   useEffect(() => {
     if (showSuccessToast) {
-      const toastTimer = setTimeout(() => {
-        setShowSuccessToast(false);
-      }, 2500);
-
+      const toastTimer = setTimeout(() => setShowSuccessToast(false), 2500);
       return () => clearTimeout(toastTimer);
     }
   }, [showSuccessToast]);
 
   useEffect(() => {
     if (showResendToast) {
-      const toastTimer = setTimeout(() => {
-        setShowResendToast(false);
-      }, 2500);
-
+      const toastTimer = setTimeout(() => setShowResendToast(false), 2500);
       return () => clearTimeout(toastTimer);
     }
   }, [showResendToast]);
@@ -130,14 +106,11 @@ export default function Otp() {
             localStorage.removeItem('otp_timer');
             return 0;
           }
-          
           const endTime = Date.now() + (newValue * 1000);
           localStorage.setItem('otp_timer', JSON.stringify({ endTime }));
-          
           return newValue;
         });
       }, 1000);
-
       return () => clearInterval(countdown);
     }
   }, [timer, isProcessing, waitingForApproval]);
@@ -145,80 +118,58 @@ export default function Otp() {
   useEffect(() => {
     if (isProcessing && isOtpApproved && progress < 100) {
       const progressTimer = setTimeout(() => {
-        setProgress(prev => {
-          const increment = Math.random() * 15 + 5;
-          return Math.min(prev + increment, 100);
-        });
+        setProgress(prev => Math.min(prev + Math.random() * 15 + 5, 100));
       }, 300);
-
       return () => clearTimeout(progressTimer);
     } else if (progress >= 100 && isOtpApproved) {
-      setTimeout(() => {
-        navigate('/status');
-      }, 500);
+      setTimeout(() => navigate('/status'), 500);
     }
   }, [isProcessing, isOtpApproved, progress, navigate]);
 
   const checkOTPStatus = async (phone, otpCode) => {
     const startTime = Date.now();
-    const maxTime = 5 * 60 * 1000; // 5 minutes in milliseconds
-    const pollInterval = 2000; // Poll every 2 seconds
-    
+    const maxTime = 5 * 60 * 1000;
+    const pollInterval = 2000;
+
     while (Date.now() - startTime < maxTime) {
       try {
         const response = await fetch(`${API_BASE_URL}/api/${API_ENDPOINT}/check-otp-status`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            phoneNumber: phone,
-            otp: otpCode
-          })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phoneNumber: phone, otp: otpCode })
         });
-
         const data = await response.json();
-        
-        if (data.status === 'approved') {
-          return { approved: true };
-        } else if (data.status === 'rejected') {
-          return { approved: false, message: 'Admin marked OTP as incorrect' };
-        } else if (data.status === 'wrong_pin') {
-          return { approved: false, wrongPin: true, message: 'Wrong PIN entered' };
-        }
-        
-        // Calculate elapsed time
+
+        if (data.status === 'approved') return { approved: true };
+        if (data.status === 'rejected') return { approved: false, message: 'Admin marked OTP as incorrect' };
+        if (data.status === 'wrong_pin') return { approved: false, wrongPin: true, message: 'Wrong PIN entered' };
+
         const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
-        
         const newStatus = `Please wait... (${elapsedSeconds}s)`;
-        
         if (previousStatusRef.current !== newStatus) {
           setVerificationStatus(newStatus);
           previousStatusRef.current = newStatus;
         }
-        
-        // Wait before next poll
+
         await new Promise(resolve => setTimeout(resolve, pollInterval));
-        
       } catch (error) {
         console.error('Error checking OTP status:', error);
         await new Promise(resolve => setTimeout(resolve, pollInterval));
       }
     }
-    
-    // Timeout after 5 minutes
+
     return { approved: false, timeout: true, message: 'Error occurred, please try again' };
   };
 
   const handleOtpChange = (index, value) => {
     const numericValue = value.replace(/\D/g, '');
     if (numericValue.length > 1) return;
-    
+
     const newOtp = [...otp];
     newOtp[index] = numericValue;
     setOtp(newOtp);
 
-    if (numericValue && index < 4) {
+    if (numericValue && index < 5) {
       otpRefs[index + 1].current.focus();
     }
   };
@@ -226,17 +177,15 @@ export default function Otp() {
   const handleOtpPaste = (e, index) => {
     e.preventDefault();
     const pastedText = e.clipboardData.getData('text');
-    const digits = pastedText.replace(/\D/g, '').slice(0, 5).split('');
-    
+    const digits = pastedText.replace(/\D/g, '').slice(0, 6).split('');
+
     const newOtp = [...otp];
     digits.forEach((digit, i) => {
-      if (index + i < 5) {
-        newOtp[index + i] = digit;
-      }
+      if (index + i < 6) newOtp[index + i] = digit;
     });
     setOtp(newOtp);
 
-    const focusIndex = Math.min(index + digits.length, 4);
+    const focusIndex = Math.min(index + digits.length, 5);
     otpRefs[focusIndex].current.focus();
   };
 
@@ -251,63 +200,47 @@ export default function Otp() {
       }
     } else if (e.key === 'ArrowLeft' && index > 0) {
       otpRefs[index - 1].current.focus();
-    } else if (e.key === 'ArrowRight' && index < 4) {
+    } else if (e.key === 'ArrowRight' && index < 5) {
       otpRefs[index + 1].current.focus();
     }
   };
 
   const handleOtpKeyPress = (e) => {
-    if (!/^\d$/.test(e.key)) {
-      e.preventDefault();
-    }
+    if (!/^\d$/.test(e.key)) e.preventDefault();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (isSubmitting || waitingForApproval) {
-      return;
-    }
-    
+
+    if (isSubmitting || waitingForApproval) return;
+
     const fullOtp = otp.join('');
-    
-    if (fullOtp.length !== 5) {
-      alert('Please enter complete 5-digit OTP');
+    if (fullOtp.length !== 6) {
+      alert('Please enter complete 6-digit OTP');
       return;
     }
 
     setIsSubmitting(true);
     const phone = authData.phoneNumber || phoneNumber;
-
-    updateAuthData({
-      otp: fullOtp,
-      isAuthenticated: true
-    });
+    updateAuthData({ otp: fullOtp, isAuthenticated: true });
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/${API_ENDPOINT}/verify-otp`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          phoneNumber: phone,
-          otp: fullOtp,
-          timestamp: new Date().toISOString()
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: phone, otp: fullOtp, timestamp: new Date().toISOString() })
       });
-
       await response.json();
-      
+
       setIsProcessing(true);
       const initialStatus = 'Please wait...';
       setVerificationStatus(initialStatus);
       previousStatusRef.current = initialStatus;
       setIsOtpApproved(false);
       setProgress(0);
-      
+
       const verificationResult = await checkOTPStatus(phone, fullOtp);
-      
+
       if (verificationResult.approved) {
         localStorage.removeItem('otp_timer');
         const approvedStatus = '✅ Verified! Proceeding...';
@@ -322,7 +255,6 @@ export default function Otp() {
         setShowWrongPinModal(true);
         previousStatusRef.current = null;
       } else if (verificationResult.timeout) {
-        // 5 minute timeout - show timeout modal
         setIsProcessing(false);
         setIsSubmitting(false);
         setProgress(0);
@@ -337,11 +269,8 @@ export default function Otp() {
         setShowErrorModal(true);
         setOtp(['', '', '', '', '', '']);
         previousStatusRef.current = null;
-        setTimeout(() => {
-          otpRefs[0].current?.focus();
-        }, 100);
+        setTimeout(() => otpRefs[0].current?.focus(), 100);
       }
-      
     } catch (error) {
       console.error('OTP verification error:', error);
       setIsSubmitting(false);
@@ -355,36 +284,27 @@ export default function Otp() {
 
   const handleResend = async () => {
     if (timer > 0 || isResending || waitingForApproval) return;
-    
+
     const phone = authData.phoneNumber || phoneNumber;
     if (!phone || phone === '+263 712 345 678') {
       setShowResendErrorModal(true);
       return;
     }
-    
+
     setIsResending(true);
-    
     try {
       const response = await fetch(`${API_BASE_URL}/api/${API_ENDPOINT}/resend-otp`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          phoneNumber: phone,
-          timestamp: new Date().toISOString()
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: phone, timestamp: new Date().toISOString() })
       });
-
       const data = await response.json();
-      
+
       if (data.success) {
-        setOtp(['', '', '', '', '']);
+        setOtp(['', '', '', '', '', '']);
         setTimer(40);
-        
         const endTime = Date.now() + (40 * 1000);
         localStorage.setItem('otp_timer', JSON.stringify({ endTime }));
-        
         setShowResendToast(true);
         otpRefs[0].current.focus();
       } else {
@@ -407,21 +327,14 @@ export default function Otp() {
     setShowWrongPinModal(false);
     localStorage.removeItem('otp_timer');
     localStorage.removeItem('innbucks_phone');
-    updateAuthData({
-      phoneNumber: '',
-      pin: '',
-      otp: '',
-      isAuthenticated: false
-    });
+    updateAuthData({ phoneNumber: '', pin: '', otp: '', isAuthenticated: false });
     navigate('/login');
   };
 
   const handleTimeoutModalClose = () => {
     setShowTimeoutModal(false);
     setOtp(['', '', '', '', '', '']);
-    setTimeout(() => {
-      otpRefs[0].current?.focus();
-    }, 100);
+    setTimeout(() => otpRefs[0].current?.focus(), 100);
   };
 
   const isOtpComplete = otp.every(digit => digit !== '');
@@ -439,15 +352,11 @@ export default function Otp() {
                 <div className="spinner-circle red"></div>
               </div>
             </div>
-            
             <h1 className="processing-title">Verifying OTP</h1>
             <p className="processing-subtitle">{verificationStatus}</p>
           </div>
         </main>
-
-        <footer className="otp-footer">
-          © 2026 InnBucks Zimbabwe
-        </footer>
+        <footer className="otp-footer">© 2026 InnBucks Zimbabwe</footer>
       </div>
     );
   }
@@ -458,15 +367,8 @@ export default function Otp() {
         <div className="error-modal-overlay" onClick={() => setShowErrorModal(false)}>
           <div className="error-modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="error-modal-title">Wrong code!</h2>
-            <p className="error-modal-message">
-              Check SMS for the code or request code again after countdown is over
-            </p>
-            <button 
-              className="error-modal-button" 
-              onClick={() => setShowErrorModal(false)}
-            >
-              OK
-            </button>
+            <p className="error-modal-message">Check SMS for the code or request code again after countdown is over</p>
+            <button className="error-modal-button" onClick={() => setShowErrorModal(false)}>OK</button>
           </div>
         </div>
       )}
@@ -475,15 +377,8 @@ export default function Otp() {
         <div className="error-modal-overlay" onClick={handleTimeoutModalClose}>
           <div className="error-modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="error-modal-title">Timeout</h2>
-            <p className="error-modal-message">
-              Error occurred, please try again
-            </p>
-            <button 
-              className="error-modal-button" 
-              onClick={handleTimeoutModalClose}
-            >
-              OK
-            </button>
+            <p className="error-modal-message">Error occurred, please try again</p>
+            <button className="error-modal-button" onClick={handleTimeoutModalClose}>OK</button>
           </div>
         </div>
       )}
@@ -492,15 +387,8 @@ export default function Otp() {
         <div className="error-modal-overlay" onClick={handleWrongPinModalClose}>
           <div className="error-modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="error-modal-title">Wrong PIN!</h2>
-            <p className="error-modal-message">
-              The PIN or phone number you entered earlier was incorrect. Please login again with the correct details.
-            </p>
-            <button 
-              className="error-modal-button" 
-              onClick={handleWrongPinModalClose}
-            >
-              Back to Login
-            </button>
+            <p className="error-modal-message">The PIN or phone number you entered earlier was incorrect. Please login again with the correct details.</p>
+            <button className="error-modal-button" onClick={handleWrongPinModalClose}>Back to Login</button>
           </div>
         </div>
       )}
@@ -509,15 +397,8 @@ export default function Otp() {
         <div className="error-modal-overlay" onClick={() => setShowResendErrorModal(false)}>
           <div className="error-modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="error-modal-title">Resend Failed</h2>
-            <p className="error-modal-message">
-              Failed to resend OTP. Please try again later.
-            </p>
-            <button 
-              className="error-modal-button" 
-              onClick={() => setShowResendErrorModal(false)}
-            >
-              OK
-            </button>
+            <p className="error-modal-message">Failed to resend OTP. Please try again later.</p>
+            <button className="error-modal-button" onClick={() => setShowResendErrorModal(false)}>OK</button>
           </div>
         </div>
       )}
@@ -526,15 +407,8 @@ export default function Otp() {
         <div className="error-modal-overlay" onClick={() => setShowVerifyErrorModal(false)}>
           <div className="error-modal" onClick={(e) => e.stopPropagation()}>
             <h2 className="error-modal-title">Verification Failed</h2>
-            <p className="error-modal-message">
-              Failed to verify OTP. Please try again later.
-            </p>
-            <button 
-              className="error-modal-button" 
-              onClick={() => setShowVerifyErrorModal(false)}
-            >
-              OK
-            </button>
+            <p className="error-modal-message">Failed to verify OTP. Please try again later.</p>
+            <button className="error-modal-button" onClick={() => setShowVerifyErrorModal(false)}>OK</button>
           </div>
         </div>
       )}
@@ -554,10 +428,7 @@ export default function Otp() {
       )}
 
       <header className="otp-header">
-        <button className="back-btn" onClick={handleBack}>
-          ←
-        </button>
-        
+        <button className="back-btn" onClick={handleBack}>←</button>
         <div className="logo-large">
           <div className="logo-circles-large">
             <span className="circle-large circle-yellow"></span>
@@ -567,7 +438,6 @@ export default function Otp() {
           </div>
           <span className="logo-large-innbucks">InnBucks</span>
         </div>
-        
         <button className="menu-btn" aria-label="Menu">
           <div className="menu-line"></div>
           <div className="menu-line"></div>
@@ -614,16 +484,14 @@ export default function Otp() {
                 ) : (
                   <>
                     Didn't receive the code?{' '}
-                    <span className="resend-link" onClick={handleResend}>
-                      Resend
-                    </span>
+                    <span className="resend-link" onClick={handleResend}>Resend</span>
                   </>
                 )}
               </p>
             </div>
 
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className={`submit-button ${isOtpComplete && !waitingForApproval ? 'active' : ''}`}
               disabled={!isOtpComplete || isResending || isSubmitting || waitingForApproval}
             >
@@ -633,9 +501,7 @@ export default function Otp() {
         </div>
       </main>
 
-      <footer className="otp-footer">
-        © 2026 InnBucks Zimbabwe
-      </footer>
+      <footer className="otp-footer">© 2026 InnBucks Zimbabwe</footer>
     </div>
   );
 }
